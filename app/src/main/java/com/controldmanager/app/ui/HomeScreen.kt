@@ -50,7 +50,9 @@ fun HomeScreen(nav: NavHostController) {
     var period by rememberSaveable { mutableIntStateOf(1) }
     var endpointId by rememberSaveable { mutableStateOf<String?>(null) }
     var profileId by rememberSaveable { mutableStateOf<String?>(null) }
-    var range by remember(period) { mutableStateOf(TimeRange.presets[period]) }
+    var range by rememberSaveable(stateSaver = TimeRangeSaver) { mutableStateOf(TimeRange.presets[period]) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    var pickDates by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<String?>(null) }
     val devices = rememberLoader(session) { session.api.devices() }
     val profiles = rememberLoader(session) { session.api.profiles() }
@@ -78,8 +80,9 @@ fun HomeScreen(nav: NavHostController) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TimeRange.presets.forEachIndexed { index, preset ->
-                    CdChip(period == index, { period = index }, { Text(preset.label) })
+                    CdChip(period == index, { period = index; range = preset.refreshed() }, { Text(preset.label) })
                 }
+                CdChip(period == -1, { pickDates = true }, { Text(if (period == -1) range.label else "Custom") })
             }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
@@ -95,13 +98,21 @@ fun HomeScreen(nav: NavHostController) {
             if (profiles.error != null || devices.error != null) {
                 Text("Some filters could not load. Use refresh to retry.", Modifier.padding(horizontal = 16.dp), color = Palette.Muted, style = MaterialTheme.typography.labelMedium)
             }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CdChip(!advanced, { advanced = false }, { Text("Overview") })
+                CdChip(advanced, { advanced = true }, { Text("Advanced") })
+            }
             val r = region.data
             when {
+                r != null && advanced -> AdvancedDashboard(r, range, StatScope(endpointId, profileId))
                 r != null -> DashboardContent(nav, r, range, StatScope(endpointId, profileId)) { range = range.refreshed() }
                 region.error != null -> ErrorState(region.error!!) { region.reload() }
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
         }
+    }
+    if (pickDates) CustomRangeDialog(onDismiss = { pickDates = false }) { picked ->
+        range = picked; period = -1
     }
     when (picker) {
         "profile" -> PickerDialog(
@@ -260,7 +271,7 @@ private fun HomeMetric(label: String, count: Long, previous: Long?, color: Color
 }
 
 @Composable
-private fun HomeRank(title: String, loader: Loader<List<CountItem>>, color: Color, empty: String, note: String? = null) {
+internal fun HomeRank(title: String, loader: Loader<List<CountItem>>, color: Color, empty: String, note: String? = null) {
     CdCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)

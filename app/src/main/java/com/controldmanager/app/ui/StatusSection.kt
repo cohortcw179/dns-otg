@@ -39,6 +39,11 @@ private fun getBody(url: String): JSONObject? = runCatching {
     }
 }.getOrNull()
 
+/** Current phone RTT reported by Control D's existing status service; not a DNS query-log metric. */
+internal suspend fun measureDashboardLatency(): Int? = withContext(Dispatchers.IO) {
+    getBody("https://dns-latency.controld.com/info")?.optString("rtt")?.toIntOrNull()?.takeIf { it >= 0 }
+}
+
 /** The same checks the status page runs; the random subdomain forces a fresh DNS lookup. */
 private suspend fun loadStatus(): Status = withContext(Dispatchers.IO) {
     coroutineScope {

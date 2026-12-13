@@ -109,7 +109,7 @@ private const val PREF_REGION = "analytics_region"
 
 private fun prefs(ctx: Context) = ctx.getSharedPreferences("controldmanager_ui", Context.MODE_PRIVATE)
 
-private val TimeRangeSaver = androidx.compose.runtime.saveable.listSaver<TimeRange, Any>(
+internal val TimeRangeSaver = androidx.compose.runtime.saveable.listSaver<TimeRange, Any>(
     save = { listOf(it.label, it.seconds, it.end, it.custom, it.until ?: 0L) },
     restore = { TimeRange(it[0] as String, it[1] as Long, it[2] as Long, it[3] as Boolean, until = (it[4] as Long).takeIf { u -> u > 0 }).refreshed() },
 )
@@ -192,7 +192,7 @@ fun AnalyticsScreen(nav: NavHostController) {
 
 /** Date range picker for a custom analytics window (whole days, local time). */
 @Composable
-private fun CustomRangeDialog(onDismiss: () -> Unit, onPick: (TimeRange) -> Unit) {
+internal fun CustomRangeDialog(onDismiss: () -> Unit, onPick: (TimeRange) -> Unit) {
     val today = java.time.LocalDate.now()
     var startDay by remember { mutableStateOf<java.time.LocalDate?>(null) }
     var endDay by remember { mutableStateOf<java.time.LocalDate?>(null) }
