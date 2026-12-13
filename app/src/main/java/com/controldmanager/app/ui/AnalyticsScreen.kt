@@ -781,12 +781,14 @@ private fun StatTile(
 
 /** Line chart of queries per action, with a touch crosshair that reads out every series at that time. */
 @Composable
-private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Boolean = false) {
+internal fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Boolean = false, visibleAction: Int? = null) {
+    val visibleSeries = chartSeries.filter { visibleAction == null || it.action == visibleAction }
+    if (points.isEmpty() || visibleSeries.isEmpty()) return
     var selected by remember(points) { mutableStateOf<Int?>(null) }
     val measurer = rememberTextMeasurer()
     val axisStyle = TextStyle(color = Palette.Muted, fontSize = 10.sp)
-    val maxY = remember(points, bars) {
-        niceMax(points.maxOfOrNull { p -> if (bars) chartSeries.sumOf { it.of(p) } else chartSeries.maxOf { it.of(p) } } ?: 0)
+    val maxY = remember(points, bars, visibleAction) {
+        niceMax(points.maxOfOrNull { p -> if (bars) visibleSeries.sumOf { it.of(p) } else visibleSeries.maxOf { it.of(p) } } ?: 0)
     }
     val fmt = remember(range) { SimpleDateFormat(if (range.seconds <= 86_400) "HH:mm" else "d MMM", Locale.getDefault()) }
     val fullFmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()) }
@@ -798,7 +800,7 @@ private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Bool
             sel?.let { fullFmt.format(Date(it.epochMs)) } ?: "Touch the chart for details",
             style = MaterialTheme.typography.labelMedium, color = Palette.Muted, modifier = Modifier.weight(1f),
         )
-        if (sel != null) chartSeries.forEach { d ->
+        if (sel != null) visibleSeries.forEach { d ->
             Box(Modifier.size(8.dp).clip(CircleShape).background(d.color))
             Spacer(Modifier.width(4.dp))
             Text(compact(d.of(sel)), style = MaterialTheme.typography.labelMedium)
@@ -810,12 +812,12 @@ private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Bool
         Modifier
             .fillMaxWidth()
             .height(190.dp)
-            .pointerInput(points) {
-                detectTapGestures { o -> selected = indexAt(o.x, size.width.toFloat(), 36.dp.toPx(), points.size) }
+            .pointerInput(points, bars) {
+                detectTapGestures { o -> selected = indexAt(o.x, size.width.toFloat(), 36.dp.toPx(), points.size, bars) }
             }
-            .pointerInput(points) {
+            .pointerInput(points, bars) {
                 detectHorizontalDragGestures(onDragEnd = {}) { change, _ ->
-                    selected = indexAt(change.position.x, size.width.toFloat(), 36.dp.toPx(), points.size)
+                    selected = indexAt(change.position.x, size.width.toFloat(), 36.dp.toPx(), points.size, bars)
                 }
             },
     ) {
@@ -838,7 +840,7 @@ private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Bool
         // x labels: start, middle, end
         listOf(0, points.size / 2, points.size - 1).distinct().forEach { i ->
             val t = measurer.measure(fmt.format(Date(points[i].epochMs)), axisStyle)
-            val tx = (x(i) - t.size.width / 2).coerceIn(left, size.width - t.size.width)
+            val tx = (x(i) - t.size.width / 2).coerceIn(left, (size.width - t.size.width).coerceAtLeast(left))
             drawText(t, topLeft = Offset(tx, h + 4.dp.toPx()))
         }
         if (bars) {
@@ -848,7 +850,7 @@ private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Bool
             points.forEachIndexed { i, p ->
                 var top = h
                 val bx = left + i * slot + (slot - bw) / 2
-                chartSeries.forEach { d ->
+                visibleSeries.forEach { d ->
                     val v = d.of(p)
                     if (v > 0) {
                         val bh = (v.toFloat() / maxY) * h
@@ -857,18 +859,19 @@ private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Bool
                     }
                 }
             }
-        } else chartSeries.forEach { d ->
+        } else visibleSeries.forEach { d ->
             val path = Path()
             points.forEachIndexed { i, p ->
                 val px = x(i); val py = y(d.of(p))
                 if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
             }
-            drawPath(path, d.color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            if (points.size == 1) drawCircle(d.color, radius = 3.dp.toPx(), center = Offset(x(0), y(d.of(points[0]))))
+            else drawPath(path, d.color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         // Crosshair
         if (!bars) selected?.let { i ->
             drawLine(Palette.Muted.copy(alpha = 0.7f), Offset(x(i), 0f), Offset(x(i), h), strokeWidth = 1.dp.toPx())
-            chartSeries.forEach { d ->
+            visibleSeries.forEach { d ->
                 val c = Offset(x(i), y(d.of(points[i])))
                 drawCircle(Palette.Card, radius = 6.dp.toPx(), center = c)
                 drawCircle(d.color, radius = 4.dp.toPx(), center = c)
@@ -877,7 +880,7 @@ private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Bool
     }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        chartSeries.forEach { d ->
+        visibleSeries.forEach { d ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(width = 12.dp, height = 3.dp).clip(cdShape(2)).background(d.color))
                 Spacer(Modifier.width(6.dp))
@@ -888,10 +891,10 @@ private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Bool
 }
 
 /** Maps a touch x to the nearest bucket; [left] is the y-axis gutter in px. */
-private fun indexAt(x: Float, width: Float, left: Float, n: Int): Int? {
-    if (n == 0) return null
+private fun indexAt(x: Float, width: Float, left: Float, n: Int, bars: Boolean = false): Int? {
+    if (n == 0 || width <= left) return null
     val frac = ((x - left) / (width - left)).coerceIn(0f, 1f)
-    return (frac * (n - 1)).roundToInt()
+    return if (bars) (frac * n).toInt().coerceIn(0, n - 1) else (frac * (n - 1)).roundToInt()
 }
 
 /** Rounds up to a 3-gridline axis max whose step is 1, 2 or 5 x 10^k. */

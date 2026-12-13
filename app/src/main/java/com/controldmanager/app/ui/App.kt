@@ -98,6 +98,7 @@ fun CdApp() {
 }
 
 private val tabs = listOf(
+    NavItem("home", "Home", Solar.HomeWifi, Solar.HomeWifi),
     NavItem("profiles", "Profiles", Solar.Tuning, Solar.TuningSelected),
     NavItem("endpoints", "Endpoints", Solar.Devices, Solar.DevicesSelected),
     NavItem("analytics", "Analytics", Solar.Insights, Solar.InsightsSelected),
@@ -140,12 +141,12 @@ private fun MainScaffold(onLogout: () -> Unit) {
         launchSingleTop = true
         restoreState = true
     }
-    // Hardware keyboard: Ctrl+1 to 4 switch tabs, Ctrl+N is the screen's +, Ctrl+F searches.
+    // Hardware keyboard: Ctrl+1 to 5 switch tabs, Ctrl+N is the screen's +, Ctrl+F searches.
     DisposableEffect(nav) {
         KeyShortcuts.handler = { e ->
             if (e.action != android.view.KeyEvent.ACTION_DOWN || !e.isCtrlPressed) false
             else when (e.keyCode) {
-                in android.view.KeyEvent.KEYCODE_1..android.view.KeyEvent.KEYCODE_4 -> { goTab(tabs[e.keyCode - android.view.KeyEvent.KEYCODE_1].route); true }
+                in android.view.KeyEvent.KEYCODE_1..android.view.KeyEvent.KEYCODE_5 -> { goTab(tabs[e.keyCode - android.view.KeyEvent.KEYCODE_1].route); true }
                 android.view.KeyEvent.KEYCODE_N -> {
                     val f = searchHost.active?.action ?: nav.currentBackStackEntry?.destination?.route?.let { fabState.fabs[it] }
                     f?.onClick?.invoke(); f != null
@@ -179,7 +180,8 @@ private fun MainScaffold(onLogout: () -> Unit) {
     // Themed root background, so screens without their own (e.g. Preferences) follow light / dark.
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         // Screens end above the keyboard, so the field being typed in scrolls into view instead of hiding under it.
-        NavHost(nav, startDestination = "profiles", modifier = Modifier.fillMaxSize().imePadding().hazeSource(haze)) {
+        NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize().imePadding().hazeSource(haze)) {
+            composable("home") { TabPage(rail) { HomeScreen(nav) } }
             composable("profiles") { TabPage(rail) { if (layout.twoPane) ProfilesTwoPane(nav) else ProfilesScreen(nav) } }
             composable("endpoints") { TabPage(rail) { EndpointsScreen(nav) } }
             composable("analytics") { TabPage(rail) { AnalyticsScreen(nav) } }
