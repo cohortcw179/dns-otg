@@ -460,7 +460,7 @@ class ControlDApi(private val token: String, private val orgId: String?) {
     suspend fun exportFolder(profileId: String, folder: Int): JSONObject = call("GET", "/profiles/$profileId/groups/$folder/export/json")
 
     suspend fun importFolder(profileId: String, config: JSONObject) {
-        call("POST", "/profiles/$profileId/groups/import", json = JSONObject().put("config", config))
+        call("POST", "/profiles/$profileId/groups/import", json = folderImportPayload(config))
     }
 
     suspend fun renameProfile(id: String, name: String) {
@@ -766,4 +766,17 @@ class ControlDApi(private val token: String, private val orgId: String?) {
         /** Default-rule redirect target meaning "Auto" (nearest location) in the dashboard. */
         const val AUTO_LOCATION = "LOCAL"
     }
+}
+
+/** Dashboard folder exports can store the name only in group.group. */
+internal fun folderImportPayload(config: JSONObject): JSONObject {
+    val explicit = config.opt("name") as? String
+    val nested = config.optJSONObject("group")?.opt("group") as? String
+    val folder = if (explicit.isNullOrBlank() && !nested.isNullOrBlank()) {
+        JSONObject().apply {
+            config.keys().forEach { key -> put(key, config.get(key)) }
+            put("name", nested)
+        }
+    } else config
+    return JSONObject().put("config", folder)
 }
