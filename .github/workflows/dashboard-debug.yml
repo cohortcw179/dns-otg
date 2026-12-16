@@ -10,16 +10,72 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
-      - name: Build and test debug APK
+      - name: Build and test Dashboard
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug
+          ./gradlew -PdashboardBuild="$GITHUB_RUN_NUMBER" testDebugUnitTest assembleDebug
+          mkdir staging
+          cp app/build/outputs/apk/debug/app-debug.apk staging/input.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: DNS-OTG-dashboard-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Dashboard-signing-input
+          path: staging/input.bin
+          retention-days: 1
+      - name: Prepare offline signing tools when repository signing is unavailable
+        run: |
+          mkdir tools-offline
+          jar=$(find ~/.gradle/caches/modules-2/files-2.1/com.android.tools.build/apksig -name 'apksig-*.jar' | sort -V | tail -1)
+          cp "$jar" tools-offline/apksig.jar
+          cp .github/DashboardSigner.java tools-offline/
+          cd tools-offline
+          javac --release 17 -cp apksig.jar DashboardSigner.java
+          cp /usr/share/common-licenses/Apache-2.0 LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dashboard-offline-tools
+          path: tools-offline/
+          retention-days: 1
+  sign:
+    needs: debug
+    if: github.ref == 'refs/heads/feature/home-dashboard'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Dashboard-signing-input
+      - name: Sign and verify with the pinned Dashboard certificate
+        id: signing
+        env:
+          BUNDLE: ${{ secrets.DNSOTG_DASHBOARD_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BUNDLE" ]]; then
+            echo "::warning::Set DNSOTG_DASHBOARD_KEY to enable automatic signing. No installable APK published."
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/dashboard.p12"
+          trap 'rm -f "$key"' EXIT
+          export PASS="${BUNDLE%%:*}"
+          printf '%s' "${BUNDLE#*:}" | base64 --decode > "$key"
+          unset BUNDLE
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          out="DNS-OTG-Dashboard-$GITHUB_RUN_NUMBER.apk"
+          "$sdk/apksigner" sign --ks "$key" --ks-key-alias dashboard --ks-pass env:PASS --out "$out" input.bin
+          "$sdk/apksigner" verify --print-certs "$out" | grep -F 'Signer #1 certificate SHA-256 digest: 8a398f816d87e7c860fe7fc5b754825b76499c93f0f4938cb77a561f92d386a0'
+          "$sdk/aapt" dump badging "$out" > badging.txt
+          grep -F "package: name='app.dnsotg.dashboard' versionCode='$((1000 + GITHUB_RUN_NUMBER))'" badging.txt
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.ready == 'true'
+        with:
+          name: DNS-OTG-Dashboard
+          path: DNS-OTG-Dashboard-*.apk
+          if-no-files-found: error

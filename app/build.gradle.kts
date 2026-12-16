@@ -12,6 +12,8 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+val dashboardBuild = providers.gradleProperty("dashboardBuild").orNull?.toInt()
+
 android {
     namespace = "com.controldmanager.app"
     compileSdk = 36
@@ -20,7 +22,7 @@ android {
         applicationId = "app.dnsotg"
         minSdk = 26
         targetSdk = 36
-        versionCode = 63
+        versionCode = dashboardBuild?.let { 1000 + it } ?: 63
         versionName = "1.0.8"
     }
 
@@ -36,8 +38,8 @@ android {
     buildTypes {
         // Test builds install next to the release (different ID, debug key), so they never clash.
         debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            applicationIdSuffix = if (dashboardBuild == null) ".debug" else ".dashboard"
+            versionNameSuffix = if (dashboardBuild == null) "-debug" else "-dashboard.$dashboardBuild"
         }
         release {
             isMinifyEnabled = true
@@ -46,6 +48,7 @@ android {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
+    if (dashboardBuild != null) sourceSets.getByName("debug").res.srcDir("src/dashboard/res")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
