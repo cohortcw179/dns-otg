@@ -20,6 +20,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -35,7 +37,13 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -141,7 +149,29 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, fab: NavFab?, haze: 
             spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
             label = "indicator",
         )
-        val pillShape = RoundedCornerShape(50)
+        // Keep the glass dock rounded, but give edge labels room at their baseline.
+        val pillShape = RoundedCornerShape(20.dp)
+        val indicatorShape = RoundedCornerShape(14.dp)
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val labelWidthPx = with(density) { (itemWidth.roundToPx() - 2 * 2.dp.roundToPx() - 2).coerceAtLeast(1) }
+        val labelHeightPx = with(density) { (PillHeight - 8.dp - 22.dp - 2.dp).roundToPx() }
+        // Use one size and weight for every label, including the selected tab. Measure all labels
+        // rather than shrinking each one independently; slightly condensed text saves horizontal space.
+        val labelStyle = remember(items, measurer, density, labelWidthPx, labelHeightPx) {
+            val base = TextStyle(
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                textGeometricTransform = TextGeometricTransform(scaleX = 0.92f),
+            )
+            (42 downTo 24).asSequence().map { quarterSp -> base.copy(fontSize = (quarterSp / 4f).sp) }
+                .firstOrNull { style ->
+                    items.all { item ->
+                        val size = measurer.measure(item.label, style = style, maxLines = 1, softWrap = false).size
+                        size.width <= labelWidthPx && size.height <= labelHeightPx
+                    }
+                } ?: base.copy(fontSize = 6.sp)
+        }
 
         Box(
             Modifier
@@ -158,35 +188,34 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, fab: NavFab?, haze: 
                     .offset(x = indicatorX)
                     .width(itemWidth)
                     .fillMaxHeight()
-                    .clip(pillShape)
+                    .clip(indicatorShape)
                     .background(Indicator),
             )
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().selectableGroup()) {
                 items.forEach { t ->
                     val on = t.route == selected
                     val fg = animateCdColor(if (on) Palette.Text else Palette.Muted, tween(220), label = "tabFg")
                     Column(
                         Modifier
-                            .width(itemWidth)
+                            .weight(1f)
                             .fillMaxHeight()
-                            .clip(pillShape)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(t.route) },
+                            .selectable(
+                                selected = on,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = { onSelect(t.route) },
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(if (on) t.selectedIcon else t.icon, t.label, tint = fg, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.height(1.dp))
-                        // Long labels (e.g. "Preferences") shrink a little to fit instead of being cut off.
+                        Icon(if (on) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.height(2.dp))
                         androidx.compose.foundation.text.BasicText(
                             t.label,
-                            modifier = Modifier.padding(horizontal = 2.dp),
-                            style = androidx.compose.ui.text.TextStyle(
-                                color = fg, fontSize = 11.sp, lineHeight = 13.sp,
-                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            ),
-                            maxLines = 1, softWrap = false,
-                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = 0.25.sp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            style = labelStyle.copy(color = fg),
+                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
