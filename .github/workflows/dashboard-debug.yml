@@ -69,8 +69,13 @@ jobs:
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           out="DNS-OTG-Dashboard-$GITHUB_RUN_NUMBER.apk"
           "$sdk/apksigner" sign --ks "$key" --ks-key-alias dashboard --ks-pass env:PASS --out "$out" input.bin
-          "$sdk/apksigner" verify --print-certs "$out" | grep -F 'Signer #1 certificate SHA-256 digest: 8a398f816d87e7c860fe7fc5b754825b76499c93f0f4938cb77a561f92d386a0'
+          # Match the certificate itself independent of the SDK's human-readable signer labels.
+          keytool -exportcert -alias dashboard -keystore "$key" -storepass:env PASS -file "$RUNNER_TEMP/dashboard.der"
+          echo "8a398f816d87e7c860fe7fc5b754825b76499c93f0f4938cb77a561f92d386a0  $RUNNER_TEMP/dashboard.der" | sha256sum -c -
+          "$sdk/apksigner" verify --verbose --print-certs "$out" | tee signer.txt
+          grep -Fi '8a398f816d87e7c860fe7fc5b754825b76499c93f0f4938cb77a561f92d386a0' signer.txt
           "$sdk/aapt" dump badging "$out" > badging.txt
+          head -1 badging.txt
           grep -F "package: name='app.dnsotg.dashboard' versionCode='$((1000 + GITHUB_RUN_NUMBER))'" badging.txt
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
