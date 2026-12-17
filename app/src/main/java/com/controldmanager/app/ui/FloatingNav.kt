@@ -143,18 +143,13 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, fab: NavFab?, haze: 
             label = "pillX",
         )
         val itemWidth = (pillWidth - 8.dp) / items.size
-        val index = items.indexOfFirst { it.route == selected }.coerceAtLeast(0)
-        val indicatorX by animateDpAsState(
-            itemWidth * index,
-            spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-            label = "indicator",
-        )
-        // Keep the glass dock rounded, but give edge labels room at their baseline.
-        val pillShape = RoundedCornerShape(20.dp)
-        val indicatorShape = RoundedCornerShape(14.dp)
+        val index = items.indexOfFirst { it.route == selected }
+        val pillShape = RoundedCornerShape(50)
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
-        val labelWidthPx = with(density) { (itemWidth.roundToPx() - 2 * 2.dp.roundToPx() - 2).coerceAtLeast(1) }
+        // Keep the outer labels inside the curve near the bottom of the pill.
+        val labelInset = 5.dp
+        val labelWidthPx = with(density) { (itemWidth.roundToPx() - 2 * labelInset.roundToPx() - 2).coerceAtLeast(1) }
         val labelHeightPx = with(density) { (PillHeight - 8.dp - 22.dp - 2.dp).roundToPx() }
         // Use one size and weight for every label, including the selected tab. Measure all labels
         // rather than shrinking each one independently; slightly condensed text saves horizontal space.
@@ -164,7 +159,7 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, fab: NavFab?, haze: 
                 textAlign = TextAlign.Center,
                 textGeometricTransform = TextGeometricTransform(scaleX = 0.92f),
             )
-            (42 downTo 24).asSequence().map { quarterSp -> base.copy(fontSize = (quarterSp / 4f).sp) }
+            (44 downTo 24).asSequence().map { quarterSp -> base.copy(fontSize = (quarterSp / 4f).sp) }
                 .firstOrNull { style ->
                     items.all { item ->
                         val size = measurer.measure(item.label, style = style, maxLines = 1, softWrap = false).size
@@ -183,14 +178,21 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, fab: NavFab?, haze: 
                 .border(1.dp, GlassEdge, pillShape)
                 .padding(4.dp),
         ) {
-            Box(
-                Modifier
-                    .offset(x = indicatorX)
-                    .width(itemWidth)
-                    .fillMaxHeight()
-                    .clip(indicatorShape)
-                    .background(Indicator),
-            )
+            if (index >= 0) {
+                val indicatorX by animateDpAsState(
+                    itemWidth * index,
+                    spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+                    label = "indicator",
+                )
+                Box(
+                    Modifier
+                        .offset(x = indicatorX)
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .clip(pillShape)
+                        .background(Indicator),
+                )
+            }
             Row(Modifier.fillMaxSize().selectableGroup()) {
                 items.forEach { t ->
                     val on = t.route == selected
@@ -213,7 +215,7 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, fab: NavFab?, haze: 
                         Spacer(Modifier.height(2.dp))
                         androidx.compose.foundation.text.BasicText(
                             t.label,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = labelInset),
                             style = labelStyle.copy(color = fg),
                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                         )

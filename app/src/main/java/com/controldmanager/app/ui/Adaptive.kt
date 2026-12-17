@@ -77,17 +77,19 @@ fun NavRail(items: List<NavItem>, selected: String?, fab: NavFab?, haze: HazeSta
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val index = items.indexOfFirst { it.route == selected }.coerceAtLeast(0)
-        val indicatorY by animateDpAsState(
-            RailItem * index, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow), label = "railIndicator",
-        )
+        val index = items.indexOfFirst { it.route == selected }
         Box(
             Modifier.width(72.dp).clip(shape).hazeEffect(haze, Glass).border(1.dp, GlassEdge, shape).padding(4.dp),
         ) {
-            Box(
-                Modifier.offset(y = indicatorY).fillMaxWidth().height(RailItem).clip(RoundedCornerShape(32.dp))
-                    .background(Palette.Ink.copy(alpha = if (Palette.light) 0.08f else 0.16f)),
-            )
+            if (index >= 0) {
+                val indicatorY by animateDpAsState(
+                    RailItem * index, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow), label = "railIndicator",
+                )
+                Box(
+                    Modifier.offset(y = indicatorY).fillMaxWidth().height(RailItem).clip(RoundedCornerShape(32.dp))
+                        .background(Palette.Ink.copy(alpha = if (Palette.light) 0.08f else 0.16f)),
+                )
+            }
             Column {
                 items.forEach { t ->
                     val on = t.route == selected
